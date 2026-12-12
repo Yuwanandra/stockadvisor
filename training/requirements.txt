@@ -1,0 +1,10 @@
+# Pinned to work with torch 2.3.x + CUDA 12.1 and NumPy 1.x. Do not add torch here.
+# Install the CUDA build of torch yourself first (see README).
+numpy<2
+pyarrow==17.0.0
+transformers==4.44.2
+peft==0.12.0
+trl==0.10.1
+datasets==2.20.0
+accelerate==0.33.0
+bitsandbytes==0.43.3   # has native Windows wheels from 0.43; if import fails, use WSL2

@@ -1,0 +1,13 @@
+node_modules/
+.next/
+__pycache__/
+data/
+.venv/
+adapters/
+*.gguf
+*.safetensors
+Modelfile
+.env
+.env.*
+*.tsbuildinfo
+training/*.jsonl
