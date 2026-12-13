@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import threading
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -8,6 +9,7 @@ from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
@@ -17,13 +19,30 @@ from .config import (BASE_CCY, CORS_ORIGINS, CORS_REGEX, DEMO_MODE, MAX_UPLOAD_B
 from .explain import EXPLAIN, dynamic
 
 
+_ready = False
+_ready_lock = threading.Lock()
+
+
+def ensure_ready() -> None:
+    """Create tables and seed the demo library once per process. Serverless hosts have no dependable startup hook, so the
+    first request calls this too."""
+    global _ready
+    if _ready:
+        return
+    with _ready_lock:
+        if _ready:
+            return
+        db.init()
+        if PUBLIC:
+            db.purge_old_sessions(SESSION_TTL_HOURS)
+            if not db.rows("SELECT id FROM docs LIMIT 1"):  # no scraped news yet: seed clearly-labelled samples
+                scrapers.demo_documents([h["ticker"] for h in portfolio.sample()])
+        _ready = True
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    db.init()
-    if PUBLIC:
-        db.purge_old_sessions(SESSION_TTL_HOURS)
-        if not db.rows("SELECT id FROM docs LIMIT 1"):  # the demo site has no scraped news yet: seed clearly-labelled samples
-            scrapers.demo_documents([h["ticker"] for h in portfolio.sample()])
+    await run_in_threadpool(ensure_ready)
     yield
 
 
@@ -52,6 +71,8 @@ async def visitor_session(request: Request, call_next):
     global _last_purge
     if request.method == "OPTIONS" or not request.url.path.startswith("/api/"):
         return await call_next(request)
+    if not _ready:
+        await run_in_threadpool(ensure_ready)
     if PUBLIC:
         ip = request.client.host if request.client else "?"
         if len(_hits) > 5000:  # forget idle visitors so memory stays flat
@@ -61,7 +82,7 @@ async def visitor_session(request: Request, call_next):
             return JSONResponse({"detail": "Too many requests. Wait a minute and try again."}, status_code=429)
         if time.monotonic() - _last_purge > 600:
             _last_purge = time.monotonic()
-            db.purge_old_sessions(SESSION_TTL_HOURS)
+            await run_in_threadpool(db.purge_old_sessions, SESSION_TTL_HOURS)
         sid = request.headers.get("x-session", "")
         if not _SID_OK.match(sid):
             return JSONResponse({"detail": "Missing or invalid session. Reload the page."}, status_code=400)

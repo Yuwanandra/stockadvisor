@@ -5,12 +5,18 @@ import os
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parents[2]
-DATA_DIR = Path(os.getenv("SA_DATA_DIR", BASE / "data"))
+# On Vercel the code folder is read-only and every request may land on a fresh machine: use /tmp, and switch on the public-demo defaults.
+ON_VERCEL = bool(os.getenv("VERCEL"))
+if ON_VERCEL:
+    os.environ.setdefault("MPLCONFIGDIR", "/tmp/mpl")
+DATA_DIR = Path(os.getenv("SA_DATA_DIR", "/tmp/stockadvisor" if ON_VERCEL else BASE / "data"))
 CACHE_DIR = DATA_DIR / "cache"
 for _d in (DATA_DIR, CACHE_DIR, DATA_DIR / "meta", DATA_DIR / "reports"):
     _d.mkdir(parents=True, exist_ok=True)
 
 DB_PATH = DATA_DIR / "stockadvisor.sqlite3"
+# A Postgres address (for example from Neon) switches the storage from the local SQLite file to that database.
+DATABASE_URL = os.getenv("SA_DATABASE_URL") or os.getenv("DATABASE_URL") or ""
 CHROMA_PATH = DATA_DIR / "chroma"
 
 BASE_CCY = os.getenv("SA_BASE_CCY", "IDR")
@@ -19,7 +25,7 @@ RISK_FREE = float(os.getenv("SA_RISK_FREE", "0.06"))  # annual, ~Indonesian govt
 # "auto"  : use live data, fall back to clearly-labelled synthetic data if the fetch fails
 # "never" : live data only (raise on failure)
 # "always": always synthetic (offline demo / tests)
-DEMO_MODE = os.getenv("SA_DEMO", "auto")
+DEMO_MODE = os.getenv("SA_DEMO", "always" if ON_VERCEL else "auto")
 
 PERIODS_DAYS = {"3mo": 63, "6mo": 126, "1y": 252, "2y": 504}
 FETCH_PERIOD = "2y"  # always fetch 2y so MA200 etc. are available, then slice for display
@@ -34,7 +40,7 @@ BENCHMARKS = {
 # ---- public hosting ----
 # SA_PUBLIC=1 turns on the safeguards for a website anyone can open: every visitor needs a session id and only sees their
 # own holdings, old sessions are deleted, requests are rate-limited, and uploads are capped.
-PUBLIC = os.getenv("SA_PUBLIC", "0") == "1"
+PUBLIC = os.getenv("SA_PUBLIC", "1" if ON_VERCEL else "0") == "1"
 SESSION_TTL_HOURS = float(os.getenv("SA_SESSION_TTL_HOURS", "24"))
 MAX_HOLDINGS = int(os.getenv("SA_MAX_HOLDINGS", "60")) if PUBLIC else 10_000
 MAX_UPLOAD_BYTES = 1_000_000 if PUBLIC else 5_000_000

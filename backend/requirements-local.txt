@@ -1,0 +1,8 @@
+# Everything for running on your own computer: live prices, tests, and the local server.
+-r requirements.txt
+uvicorn[standard]>=0.29
+yfinance>=0.2.40
+pytest>=8.0
+# Optional but recommended for semantic RAG (falls back to TF-IDF if missing):
+# chromadb>=0.5
+# sentence-transformers>=3.0

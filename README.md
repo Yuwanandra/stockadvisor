@@ -12,7 +12,7 @@ Not financial advice. It summarises evidence and risk; it does not predict price
 # 1. backend (Python 3.10+)
 cd backend
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-local.txt
 uvicorn app.main:app --port 8000
 
 # 2. frontend (Node 20+)
@@ -69,43 +69,42 @@ the better the dataset. Bootstrapped examples teach format only, so keep real fe
 
 ## Put it on the web (free)
 
-This puts a public demo online: the website on Vercel and the API on Render, both on free plans. Anyone can open it and upload their own holdings. Each visitor only sees their own, and it is deleted after 24 hours.
+This puts a public demo online using only free plans: the website and the Python API on Vercel, and a small Postgres database on Neon. Anyone can open it and upload their own holdings. Each visitor only sees their own, and it is deleted after 24 hours.
 
 What the public version does differently from your computer:
 
 | | On your computer | Public demo |
 |---|---|---|
-| Prices | Live from Yahoo Finance | Simulated and labelled (set `SA_DEMO=auto` on Render to try live) |
+| Prices | Live from Yahoo Finance | Simulated and labelled |
 | Advice | Your trained local AI | The rules engine (the website cannot reach your GPU) |
-| Holdings | Saved on your computer | Private to each visitor, wiped after 24 hours and on every restart |
+| Holdings | Saved on your computer | Private to each visitor, deleted after 24 hours |
 | Limits | None | 60 holdings, 1 MB uploads, rate limits per visitor |
 
-**1. Put the code on GitHub.** In the `stockadvisor` folder (the one with `backend`, `frontend` and `render.yaml`):
+The backend picks its storage by itself: with no database address it uses the SQLite file on your computer, and with `DATABASE_URL` set it uses that Postgres database. On Vercel it also turns on the public safeguards automatically.
 
-```
-git init
-git add .
-git commit -m "StockAdvisor"
-git branch -M main
-git remote add origin https://github.com/YOUR-NAME/stockadvisor.git
-git push -u origin main
-```
+**1. The database (Neon).** neon.com, sign up, create a project called `stockadvisor`. On the project page, click Connect and copy the **connection string** (it starts with `postgresql://`).
 
-Create the empty repository on github.com first. `.gitignore` already keeps your trained adapter, your data folder and any `.env` files out.
+**2. The API (Vercel project 1).** vercel.com, Add New, Project, import the GitHub repository, and set **Root Directory** to `backend`. Add two environment variables, then Deploy:
 
-**2. Backend on Render.** render.com, New, Blueprint, pick the repository, Apply. When it is live, copy its address (like `https://stockadvisor-api.onrender.com`).
+- `DATABASE_URL` = the Neon connection string
+- `SA_CORS_ORIGINS` = `https://example.com` for now (step 4 fixes it)
 
-**3. Website on Vercel.** vercel.com, Add New, Project, import the repository, and set **Root Directory** to `frontend`. Add three environment variables, then Deploy:
+When it is live, open `YOUR-API-ADDRESS/healthz`. It should show `{"ok":true}`.
 
-- `NEXT_PUBLIC_API` = the Render address from step 2
+**3. The website (Vercel project 2).** Add New, Project, import the same repository again, and set **Root Directory** to `frontend`. Add three environment variables, then Deploy:
+
+- `NEXT_PUBLIC_API` = the API address from step 2 (no trailing slash)
 - `NEXT_PUBLIC_PUBLIC_DEMO` = `1`
 - `NEXT_PUBLIC_REPO_URL` = your GitHub repository address
 
-**4. Let the website talk to the API.** In Render, open the service, Environment, set `SA_CORS_ORIGINS` to your Vercel address (like `https://stockadvisor.vercel.app`, no trailing slash), and save. Render restarts.
+**4. Let the website talk to the API.** In the API project, Settings, Environment Variables, set `SA_CORS_ORIGINS` to the website address from step 3 (like `https://stockadvisor-ui.vercel.app`, no trailing slash). Then Deployments, the three dots on the latest one, Redeploy. Values are only read at deploy time, so any change needs a redeploy. This applies to the `NEXT_PUBLIC_*` values of the website too.
 
-If you change a `NEXT_PUBLIC_*` value later, redeploy on Vercel, because those are fixed at build time.
+Good to know:
 
-Good to know: the free Render service sleeps after about 15 minutes without visitors, so the first visit afterwards takes around a minute. Put a line about that on your portfolio page. Do not set `SA_PUBLIC` on your own computer.
+- The first visit after a quiet spell is slower: the API wakes up (a few seconds) and the free database wakes after 5 minutes idle (about a second).
+- Vercel's free plan is for non-commercial projects, which a portfolio is.
+- The per-visitor rate limit works per running instance, so it slows abuse but is not airtight. The database free tier (1 GB) is the real ceiling.
+- On your own computer, install with `pip install -r requirements-local.txt`. The plain `requirements.txt` is the lean list for the website.
 
 ## Known limits
 

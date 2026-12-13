@@ -1,0 +1,5 @@
+tests
+diagnose.py
+__pycache__
+data
+*.pyc
