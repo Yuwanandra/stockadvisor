@@ -111,7 +111,7 @@ def _pg():
         from psycopg_pool import ConnectionPool
 
         _pool = ConnectionPool(DATABASE_URL, min_size=0, max_size=4, open=True, timeout=30, check=ConnectionPool.check_connection,
-                               kwargs={"row_factory": dict_row, "autocommit": True, "client_encoding": "utf8"})
+                               kwargs={"row_factory": dict_row, "autocommit": True, "client_encoding": "utf8", "prepare_threshold": None})
     return _pool
 
 
