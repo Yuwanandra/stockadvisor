@@ -1,9 +1,11 @@
 """QLoRA fine-tuning sized for an 8 GB laptop GPU (RTX 4060).
 
 Memory plan (Qwen2.5-3B-Instruct): 4-bit base ~2.5 GB + LoRA r=16 + 8-bit paged optimizer + gradient
-checkpointing + 1536-token sequences + batch 1 (grad-accum 16)  ->  roughly 5-6.5 GB VRAM. A 7B model does NOT fit
-reliably for training on 8 GB, so we train 3B and serve it quantised via Ollama. If you hit OOM: lower --max_len
-to 1024, --rank to 8, or close other GPU apps (browser hardware acceleration uses VRAM). Quit Ollama while training.
+checkpointing + 832-token sequences + batch 1 (grad-accum 16)  ->  about 6.6 GB VRAM on an RTX 4060 (8.2 GB). Longer
+sequences made the driver spill into shared memory and training crashed or crawled. Run check_lengths.py first so --max_len
+is above your longest example (a prompt that is cut loses the answer). A 7B model does NOT fit reliably for training on
+8 GB, so we train 3B and serve it quantised via Ollama. If you hit OOM: lower --rank to 8, or close other GPU apps (browser
+hardware acceleration uses VRAM). Quit Ollama while training.
 
 Works across trl versions: argument names that changed between releases are detected at runtime.
 
@@ -30,7 +32,7 @@ def main():
     ap.add_argument("--epochs", type=float, default=2)
     ap.add_argument("--lr", type=float, default=2e-4)
     ap.add_argument("--rank", type=int, default=16)
-    ap.add_argument("--max_len", type=int, default=1536)
+    ap.add_argument("--max_len", type=int, default=832)
     a = ap.parse_args()
 
     if not torch.cuda.is_available():

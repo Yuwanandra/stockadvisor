@@ -8,9 +8,12 @@ Steps this script performs:
   2. run `ollama create stockadvisor -f Modelfile`
 Then set  SA_OLLAMA_MODEL=stockadvisor  and restart the backend.
 
-If `ollama create` rejects the adapter format, convert it to GGUF with llama.cpp:
-  python llama.cpp/convert_lora_to_gguf.py --base Qwen/Qwen2.5-3B-Instruct adapters/stockadvisor-v1 --outfile adapter.gguf
-and re-run with --gguf adapter.gguf
+Ollama 0.34 on Windows rejected the safetensors adapter ("no Modelfile or safetensors files found"). The route that worked is
+a GGUF adapter, converted with llama.cpp in a separate environment (its requirements replace torch, so never install them
+into the training environment):
+  python convert_lora_to_gguf.py --base-model-id Qwen/Qwen2.5-3B-Instruct --outtype f16 --outfile stockadvisor-lora.gguf adapters/stockadvisor-v1
+then run this script with  --gguf stockadvisor-lora.gguf  (the file is copied next to the Modelfile and referenced by a
+relative path, which is what worked).
 """
 import argparse
 import shutil
@@ -25,22 +28,25 @@ ap.add_argument("--name", default="stockadvisor")
 a = ap.parse_args()
 
 src = Path(a.gguf or a.adapter).resolve()
-# Ollama's Modelfile mishandles paths with spaces and backslashes, so copy the adapter to a plain folder first.
-dest = Path.home() / "stockadvisor_adapter"
-if dest.exists():
-    shutil.rmtree(dest)
 if src.is_dir():
+    # Ollama's Modelfile mishandles paths with spaces and backslashes, so copy the adapter to a plain folder first.
+    dest = Path.home() / "stockadvisor_adapter"
+    if dest.exists():
+        shutil.rmtree(dest)
     shutil.copytree(src, dest)
+    adapter_line = dest.as_posix()
     adapter = dest
 else:
-    dest.mkdir(parents=True)
-    shutil.copy2(src, dest / src.name)
-    adapter = dest / src.name
+    # A GGUF file is copied next to the Modelfile and referenced by a relative path (absolute Windows paths failed).
+    adapter = Path(src.name).resolve()
+    if adapter != src:
+        shutil.copy2(src, adapter)
+    adapter_line = f"./{src.name}"
 # On Windows, `ollama create` treats a FROM name containing ":" as a file path and fails. Give the base a colon-free alias.
 alias = a.base.replace(":", "-").replace(".", "") + "-base"
 mf = Path("Modelfile")
 mf.write_text(f"""FROM {alias}
-ADAPTER {adapter.as_posix()}
+ADAPTER {adapter_line}
 PARAMETER temperature 0.2
 PARAMETER num_ctx 4096
 """)
